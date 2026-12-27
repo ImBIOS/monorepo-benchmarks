@@ -72,22 +72,28 @@ This benchmark represents a **medium-sized enterprise repository**. Many organiz
 - **YAML configuration** with intelligent defaults
 - **Incremental building** - only builds what's changed for faster development cycles
 
-## Benchmark & Results (January 17, 2025)
+## Benchmark & Results (2025-06-24 06:55 UTC)
 
-Run `pnpm run benchmark`. The benchmark will warm the cache of all the tools. We benchmark how quickly
-Turbo/Nx/Lerna/Lage/Moon can figure out what needs to be restored from the cache and restores it.
+The [raw results for this example](https://github.com/ImBIOS/monorepo-benchmarks/blob/5a8d317de25e508da8af23736aafcdf0d00f0c97/previous-benchmark-results.json)
+cover ten cache restoration runs per tool. This run predates the addition of Moon.
 
-These are the numbers using GitHub Actions runner:
+| Tool | Mean time (ms) | Time relative to Nx |
+| --- | ---: | ---: |
+| Nx | 1849.4 | 1.0x |
+| Lerna (Nx) | 3407.0 | 1.8x |
+| Turbo | 9992.2 | 5.4x |
+| Lage | 11830.6 | 6.4x |
 
-- average lage time is: 11830.6
-- average turbo time is: 9992.2
-- average lerna (powered by nx) time is: 3407.0
-- average moon time is: TBD (pending benchmark)
-- average nx time is: 1849.4
-- nx is 6.4x faster than lage
-- nx is 5.4x faster than turbo
-- nx is 1.8x faster than lerna (powered by nx)
-- nx vs moon performance comparison: TBD
+## Citing a benchmark run
+
+Use **Cite this repository** on GitHub to credit the software.
+To quote a measurement, open the [release for that run](https://github.com/ImBIOS/monorepo-benchmarks/releases)
+and copy its **raw results** link. The link includes the commit ID, so readers
+can check the exact timing samples and the code that produced them.
+
+Older releases used one tag per set of tool versions. If a release has no
+raw results link, include the UTC measurement timestamp and the JSON from
+its release notes. The notes could change between runs that used the same versions.
 
 ## 🚀 Performance Implications for Enterprise Development
 
@@ -119,38 +125,20 @@ A critical but often overlooked aspect of monorepo tools is **preserving the nat
 - Run: `nx build crew --skip-nx-cache`
 - Compare with: `turbo run build --scope=crew --force`
 
-## 📊 Automated Continuous Benchmarking
+## How the workflow records a run
 
-### **🤖 Daily Performance Monitoring**
+The [benchmark workflow](.github/workflows/daily-benchmark.yml) collects
+results for all five tools. A skipped run, a failed command or a missing
+result stops publication.
 
-This repository implements **comprehensive automated benchmarking** to track performance trends:
+Each completed run on `main` gets a new tag with the tool versions, GitHub
+Actions run ID and attempt number. The tag points to a commit containing
+the measured source, the updated README, `benchmark-results.json` and a
+copy of [CITATION.cff](CITATION.cff) with the tag as its version.
+The workflow leaves earlier releases and the example on `main` unchanged.
 
-**Automation Features:**
-
-- **Daily benchmarks** at 6 AM UTC via GitHub Actions
-- **Automatic dependency updates** to latest tool versions
-- **Performance regression detection** (alerts for >10% performance changes)
-- **Automated README updates** with latest benchmark results
-- **GitHub releases** with version-tagged performance data
-- **Issue creation** for significant performance regressions
-
-### **🏷️ Version-Based Release Tracking**
-
-Each benchmark automatically creates GitHub releases for historical tracking:
-
-- **Semantic versioning** includes all tool versions (e.g., `benchmark-nx21.0.3-turbo2.5.3-lerna8.2.2-lage2.14.6`)
-- **Comprehensive release notes** with detailed performance results and raw data
-- **Historical comparison** across different tool versions
-- **Automatic updates** for existing releases with same tool versions
-
-### **📈 Performance Trend Analysis**
-
-Results are automatically analyzed for:
-
-- **Significant changes** detection (>5% performance variance)
-- **Regression alerts** for performance degradation
-- **Tool comparison updates** with relative performance ratios
-- **Long-term trend tracking** across tool versions
+The comparison uses the previous tagged results, or the checked-in baseline
+for the first run. A regression above the configured threshold can open an issue.
 
 ## 🛠️ Running Benchmarks
 
@@ -176,9 +164,9 @@ All automation scripts use **TypeScript** for enhanced developer experience:
 ```bash
 # Direct TypeScript execution
 pnpm run benchmark:json:ts      # Run benchmark
-pnpm run test:automation:ts     # Run test suite
+pnpm run test:automation        # Test result comparison and release metadata
 pnpm run compare:results:ts     # Compare results
-pnpm run create:release:ts      # Generate releases
+pnpm run create:release:ts      # Prepare release notes from BENCHMARK_RESULTS
 
 # Compilation and build
 pnpm run build:scripts          # Compile to JavaScript
@@ -189,8 +177,8 @@ pnpm run build:scripts:watch    # Watch mode compilation
 
 - **`scripts/benchmark-json.ts`** - Main benchmark execution with strict typing
 - **`scripts/compare-and-update-readme.ts`** - Result analysis and README updates
-- **`scripts/create-release.ts`** - GitHub release generation with version tagging
-- **`scripts/test-compare.ts`** - Comprehensive test suite for automation
+- **`scripts/create-release.ts`** - Release metadata and per-run tags
+- **`scripts/test-compare.ts`** and **`scripts/test-release.ts`** - Comparison and release tests
 - **`scripts/types.ts`** - Shared TypeScript interfaces and type definitions
 
 ## 🔧 Repository Configuration

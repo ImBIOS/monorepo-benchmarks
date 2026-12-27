@@ -95,6 +95,11 @@ Older releases used one tag per set of tool versions. If a release has no
 raw results link, include the UTC measurement timestamp and the JSON from
 its release notes. The notes could change between runs that used the same versions.
 
+Reverting code leaves published tags and releases in place. To correct a
+measurement, publish a new run under a new tag. Add a correction to the original
+release notes that explains the error and links to the replacement. Keep the
+original tag and raw data intact so existing citations still work.
+
 ## 🚀 Performance Implications for Enterprise Development
 
 ### **Cache Restoration Speed Matters**

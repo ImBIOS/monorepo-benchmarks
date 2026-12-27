@@ -187,3 +187,37 @@ if [ -e started ]; then : > warm; fi
   assert.ok(result.stderr.includes('turbo failed (7)'));
   assert.equal(result.stdout, '');
 });
+
+test('only Nx commands receive the benchmark settings, including cache reset', (t) => {
+  const { cwd, read, run } = fixture(t);
+  const env = {
+    NX_DAEMON: 'true',
+    NX_TASKS_RUNNER_DYNAMIC_OUTPUT: 'true',
+    NX_DB_PATH: 'ambient',
+    NX_SKIP_DB: 'false',
+    KEEP_ME: 'preserved',
+  };
+
+  for (const tool of ['nx', 'lerna']) {
+    fs.writeFileSync(
+      path.join(cwd, tool),
+      '#!/bin/sh\necho "$1 $NX_DAEMON $NX_TASKS_RUNNER_DYNAMIC_OUTPUT $NX_DB_PATH $NX_SKIP_DB $KEEP_ME" >> commands.log\n',
+      { mode: 0o755 }
+    );
+    const result = run('benchmark-single-tool', env, [
+      tool,
+      '--output',
+      'json',
+    ]);
+    assert.equal(result.status, 0, result.stderr);
+  }
+
+  assert.deepEqual(
+    new Set(read('commands.log').trim().split('\n')),
+    new Set([
+      'run-many false false /tmp/nx-cache true preserved',
+      'reset false false /tmp/nx-cache true preserved',
+      'run true true ambient false preserved',
+    ])
+  );
+});

@@ -69,15 +69,11 @@ function getOptimalConcurrency(): { prep: number; benchmark: number } {
   }
 }
 
-function spawnSync(
-  cmd: string,
-  args: string[],
-  options?: cp.SpawnSyncOptions
-): SpawnResult {
+function spawnSync(cmd: string, args: string[]): SpawnResult {
   const result = cp.spawnSync(cmd, args, {
     stdio: 'pipe',
     encoding: 'utf8',
-    ...options,
+    env: cmd === 'nx' ? { ...process.env, ...NX_ENV_VARS } : process.env,
   });
 
   return {

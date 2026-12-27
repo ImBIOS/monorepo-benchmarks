@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { formatMeasuredAt, formatTimings } from './format-results';
 import type { BenchmarkResults, ComparisonOutputs, ToolName } from './types';
 
 // Threshold for significant performance change (10%)
@@ -27,54 +28,13 @@ function isSignificantChange(
 }
 
 function formatResults(results: BenchmarkResults): string {
-  const date = new Date().toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
+  return `## Benchmark & Results (${formatMeasuredAt(results)})
 
-  // Find the fastest tool
-  const toolEntries = Object.entries(results.tools).map(([name, data]) => ({
-    name,
-    average: data.average,
-  }));
+These [raw results](benchmark-results.json) cover ${
+    results.runs
+  } cache restoration runs per tool.
 
-  const fastestTool = toolEntries.reduce((fastest, current) =>
-    current.average < fastest.average ? current : fastest
-  );
-
-  // Generate dynamic comparisons
-  const comparisons = toolEntries
-    .filter((tool) => tool.name !== fastestTool.name)
-    .map((tool) => {
-      const ratio = (tool.average / fastestTool.average).toFixed(1);
-      const toolLabel =
-        tool.name === 'lerna' ? 'lerna (powered by nx)' : tool.name;
-      return `* ${fastestTool.name} is ${ratio}x faster than ${toolLabel}`;
-    })
-    .join('\n');
-
-  // Generate tool results list dynamically based on available tools
-  const toolOrder = ['lage', 'turbo', 'lerna', 'moon', 'nx'];
-  const toolResults = toolOrder
-    .filter((tool) => results.tools[tool as ToolName])
-    .map((tool) => {
-      const toolLabel = tool === 'lerna' ? 'lerna (powered by nx)' : tool;
-      return `* average ${toolLabel} time is: ${results.tools[
-        tool as ToolName
-      ].average.toFixed(1)}`;
-    })
-    .join('\n');
-
-  return `## Benchmark & Results (${date})
-
-Run \`pnpm run benchmark\`. The benchmark will warm the cache of all the tools. We benchmark how quickly
-Turbo/Nx/Lerna/Lage/Moon can figure out what needs to be restored from the cache and restores it.
-
-These are the numbers using GitHub Actions runner:
-
-${toolResults}
-${comparisons}`;
+${formatTimings(results)}`;
 }
 
 function updateReadme(newResults: BenchmarkResults): boolean {

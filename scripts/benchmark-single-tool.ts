@@ -69,27 +69,20 @@ function getOptimalConcurrency(): { prep: number; benchmark: number } {
   }
 }
 
-function spawnSync(
-  cmd: string,
-  args: string[],
-  options?: cp.SpawnSyncOptions
-): SpawnResult {
+function spawnSync(cmd: string, args: string[]): SpawnResult {
   const result = cp.spawnSync(cmd, args, {
     stdio: 'pipe',
     encoding: 'utf8',
-    ...options,
+    env: cmd === 'nx' ? { ...process.env, ...NX_ENV_VARS } : process.env,
   });
 
   return {
     status: result.status,
     signal: result.signal,
+    error: result.error,
     stdout: result.stdout?.toString() || '',
     stderr: result.stderr?.toString() || '',
   };
-}
-
-function cleanFolders(): void {
-  // Keep disabled for cache comparison
 }
 
 function cleanNxCache(): void {
@@ -110,187 +103,42 @@ function calculateStats(runs: number[]): Pick<ToolResults, 'min' | 'max'> {
   };
 }
 
-function runCommandWithRetry(
-  cmd: string,
-  args: string[],
-  fallbackArgs: string[] = [],
-  maxTrials: number = 3
-): SpawnResult {
-  let result = spawnSync(cmd, args);
-
-  for (let trial = 1; trial <= maxTrials; trial++) {
-    if (result.status === 0) {
-      return result;
-    }
-
-    if (trial < maxTrials) {
-      continue;
-    }
-
-    if (trial === maxTrials) {
-      logError('Retrying with fallback options...');
-      result = spawnSync(cmd, [...args, ...fallbackArgs]);
-    }
-  }
-
-  return result;
-}
-
-function runLernaBenchmark(
-  prepCommand: { cmd: string; args: string[] },
-  runCommand: { cmd: string; args: string[] }
-): ToolResults {
-  log('='.repeat(60));
-  log('  BENCHMARKING LERNA');
-  log('='.repeat(60));
-
-  // Prep phase
-  log('\n' + '-'.repeat(40));
-  log('  Preparation Phase');
-  log('-'.repeat(40));
-  log(`Running ${NUMBER_OF_PREP_RUNS} prep run(s)...`);
-  log(`Prep command: ${prepCommand.cmd} ${prepCommand.args.join(' ')}\n`);
-
-  for (let i = 0; i < NUMBER_OF_PREP_RUNS; i++) {
-    log(`  Prep ${i + 1}/${NUMBER_OF_PREP_RUNS}: `);
-    const prepStart = Date.now();
-    const result = runCommandWithRetry(prepCommand.cmd, prepCommand.args, [
-      '--ignore-scripts',
-      '--stream',
-    ]);
-    const prepDuration = Date.now() - prepStart;
-
-    if (result.status === 0) {
-      log(`✓ ${formatTime(prepDuration)}`);
-    } else {
-      logError(`✗ ${formatTime(prepDuration)} (exit code: ${result.status})`);
-      if (result.stderr) {
-        logError(`    Error: ${result.stderr.slice(0, 200)}...`);
-      }
-    }
-  }
-
-  // Benchmark phase
-  log('\n' + '-'.repeat(40));
-  log('  Benchmark Phase');
-  log('-'.repeat(40));
-  log(`Running ${NUMBER_OF_RUNS} benchmark runs...`);
-  log(`Command: ${runCommand.cmd} ${runCommand.args.join(' ')}\n`);
-
-  let totalTime = 0;
-  const runs: number[] = [];
-
-  for (let i = 0; i < NUMBER_OF_RUNS; ++i) {
-    cleanFolders();
-    log(`  Run ${i + 1}/${NUMBER_OF_RUNS}: `);
-
-    const start = Date.now();
-    const result = runCommandWithRetry(runCommand.cmd, runCommand.args, [
-      '--ignore-scripts',
-      '--stream',
-    ]);
-    const duration = Date.now() - start;
-
-    totalTime += duration;
-    runs.push(duration);
-
-    if (result.status === 0) {
-      log(`✓ ${formatTime(duration)}`);
-    } else {
-      logError(`✗ ${formatTime(duration)} (exit code: ${result.status})`);
-      if (result.stderr) {
-        logError(`    Error: ${result.stderr.slice(0, 100)}...`);
-      }
-    }
-  }
-
-  const average = totalTime / NUMBER_OF_RUNS;
-  const { min, max } = calculateStats(runs);
-
-  log(`\n📊 LERNA RESULTS:`);
-  log(`  Average: ${formatTime(average)}`);
-  log(`  Total: ${formatTime(totalTime)}`);
-  log(`  Min: ${formatTime(min)}`);
-  log(`  Max: ${formatTime(max)}`);
-  log(`  Range: ${formatTime(max - min)}`);
-
-  return { average, total: totalTime, runs, min, max };
-}
-
 function runToolBenchmark(
   prepCommand: { cmd: string; args: string[] },
   runCommand: { cmd: string; args: string[] },
   toolName: string
 ): ToolResults {
-  log('='.repeat(60));
-  log(`  BENCHMARKING ${toolName.toUpperCase()}`);
-  log('='.repeat(60));
-
-  // Prep phase
-  log('\n' + '-'.repeat(40));
-  log('  Preparation Phase');
-  log('-'.repeat(40));
-  log(`Running ${NUMBER_OF_PREP_RUNS} prep run(s)...`);
-  log(`Prep command: ${prepCommand.cmd} ${prepCommand.args.join(' ')}\n`);
-
-  for (let i = 0; i < NUMBER_OF_PREP_RUNS; i++) {
-    log(`  Prep ${i + 1}/${NUMBER_OF_PREP_RUNS}: `);
-    const prepStart = Date.now();
-    const result = spawnSync(prepCommand.cmd, prepCommand.args);
-    const prepDuration = Date.now() - prepStart;
-
-    if (result.status === 0) {
-      log(`✓ ${formatTime(prepDuration)}`);
-    } else {
-      logError(`✗ ${formatTime(prepDuration)} (exit code: ${result.status})`);
-      if (result.stderr) {
-        logError(`    Error: ${result.stderr.slice(0, 200)}...`);
-      }
-    }
-  }
-
-  // Benchmark phase
-  log('\n' + '-'.repeat(40));
-  log('  Benchmark Phase');
-  log('-'.repeat(40));
-  log(`Running ${NUMBER_OF_RUNS} benchmark runs...`);
-  log(`Command: ${runCommand.cmd} ${runCommand.args.join(' ')}\n`);
-
-  let totalTime = 0;
-  const runs: number[] = [];
-
-  for (let i = 0; i < NUMBER_OF_RUNS; ++i) {
-    cleanFolders();
-    log(`  Run ${i + 1}/${NUMBER_OF_RUNS}: `);
-
+  function measure(command: typeof runCommand): number {
     const start = Date.now();
-    const result = spawnSync(runCommand.cmd, runCommand.args);
-    const duration = Date.now() - start;
-
-    totalTime += duration;
-    runs.push(duration);
-
-    if (result.status === 0) {
-      log(`✓ ${formatTime(duration)}`);
-    } else {
-      logError(`✗ ${formatTime(duration)} (exit code: ${result.status})`);
-      if (result.stderr) {
-        logError(`    Error: ${result.stderr.slice(0, 100)}...`);
-      }
+    const result = spawnSync(command.cmd, command.args);
+    if (result.error) throw result.error;
+    if (result.status !== 0) {
+      throw new Error(
+        `${command.cmd} failed (${
+          result.signal ?? result.status
+        }): ${result.stderr.toString().slice(0, 500)}`
+      );
     }
+    return Date.now() - start;
   }
 
-  const average = totalTime / NUMBER_OF_RUNS;
-  const { min, max } = calculateStats(runs);
+  log(`Preparing ${toolName} with ${NUMBER_OF_PREP_RUNS} warmup runs`);
+  for (let i = 0; i < NUMBER_OF_PREP_RUNS; i++) {
+    const duration = measure(prepCommand);
+    log(`  Warmup ${i + 1}: ${formatTime(duration)}`);
+  }
 
-  log(`\n📊 ${toolName.toUpperCase()} RESULTS:`);
-  log(`  Average: ${formatTime(average)}`);
-  log(`  Total: ${formatTime(totalTime)}`);
-  log(`  Min: ${formatTime(min)}`);
-  log(`  Max: ${formatTime(max)}`);
-  log(`  Range: ${formatTime(max - min)}`);
+  const runs: number[] = [];
+  for (let i = 0; i < NUMBER_OF_RUNS; i++) {
+    const duration = measure(runCommand);
+    runs.push(duration);
+    log(`  Run ${i + 1}: ${formatTime(duration)}`);
+  }
 
-  return { average, total: totalTime, runs, min, max };
+  const total = runs.reduce((sum, duration) => sum + duration, 0);
+  const average = total / runs.length;
+  log(`${toolName} average: ${formatTime(average)}`);
+  return { average, total, runs, ...calculateStats(runs) };
 }
 
 function getToolCommands(
@@ -381,15 +229,11 @@ function runSingleToolBenchmark(tool: ToolName): ToolResults {
   );
 
   const commands = getToolCommands(tool, concurrency);
-  let results: ToolResults;
-
   if (tool === 'lerna') {
     log('Cleaning Nx cache to prevent SQLite issues...');
     cleanNxCache();
-    results = runLernaBenchmark(commands.prep, commands.run);
-  } else {
-    results = runToolBenchmark(commands.prep, commands.run, tool);
   }
+  const results = runToolBenchmark(commands.prep, commands.run, tool);
 
   const totalBenchmarkTime = Date.now() - benchmarkStart;
   log(`\nTotal benchmark time: ${formatTime(totalBenchmarkTime)}`);

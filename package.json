@@ -8,7 +8,7 @@
     "benchmark:json:ts": "tsx scripts/benchmark-json.ts",
     "build:scripts": "tsc -p tsconfig.scripts.json",
     "build:scripts:watch": "tsc -p tsconfig.scripts.json --watch",
-    "test:automation": "pnpm run build:scripts && node dist/scripts/test-compare.js",
+    "test:automation": "pnpm run build:scripts && node dist/scripts/test-compare.js && node --test dist/scripts/test-release.js",
     "test:automation:ts": "tsx scripts/test-compare.ts",
     "compare:results": "pnpm run build:scripts && node dist/scripts/compare-and-update-readme.js",
     "compare:results:ts": "tsx scripts/compare-and-update-readme.ts",

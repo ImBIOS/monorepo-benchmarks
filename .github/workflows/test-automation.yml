@@ -24,7 +24,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version-file: package.json
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
@@ -34,6 +34,9 @@ jobs:
 
       - name: Build TypeScript scripts
         run: pnpm run build:scripts
+
+      - name: Test benchmark outputs and release metadata
+        run: node --test dist/scripts/test-release.js
 
       - name: Test TypeScript source files exist
         run: |
@@ -56,7 +59,7 @@ jobs:
 
       - name: Test compiled JavaScript with mock data
         run: |
-          export CURRENT_RESULTS='{"timestamp":"2024-01-01T00:00:00.000Z","tools":{"nx":{"average":300},"turbo":{"average":4000},"lerna":{"average":1500},"lage":{"average":8000}},"comparisons":{"nxVsLage":26.7,"nxVsTurbo":13.3,"nxVsLerna":5.0}}'
+          export CURRENT_RESULTS='{"timestamp":"2024-01-01T00:00:00.000Z","runs":10,"tools":{"nx":{"average":300},"turbo":{"average":4000},"lerna":{"average":1500},"lage":{"average":8000}},"comparisons":{"nxVsLage":26.7,"nxVsTurbo":13.3,"nxVsLerna":5.0}}'
           export PREVIOUS_RESULTS='{}'
           node dist/scripts/compare-and-update-readme.js
           echo "✅ compiled compare script works with mock data"

@@ -118,7 +118,9 @@ test('the README and release identify the same UTC measurement and raw data', (t
   const notes = read('release-description.md');
   assert.ok(notes.includes(measured));
   assert.ok(notes.includes(JSON.stringify(raw, null, 2)));
-  assert.match(notes, /Nx.*2\.0x.*Turbo/);
+  assert.match(notes, /Time relative to Nx/);
+  assert.ok(notes.includes('| Turbo | 3000.0 | 2.0x |'));
+  assert.ok(read('README.md').includes('| Turbo | 3000.0 | 2.0x |'));
   assert.doesNotMatch(notes, /undefined|NaN/);
 });
 
@@ -132,7 +134,9 @@ test('release notes use the fastest measured tool even when Nx loses', (t) => {
     }),
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(read('release-description.md'), /Turbo.*2\.0x.*Nx/);
+  const notes = read('release-description.md');
+  assert.match(notes, /Time relative to Turbo/);
+  assert.ok(notes.includes('| Nx | 3000.0 | 2.0x |'));
 });
 
 test('skipped runs and incomplete run IDs cannot create release notes', (t) => {
@@ -161,4 +165,25 @@ test('a missing executable cannot produce a benchmark result', (t) => {
     assert.notEqual(result.status, 0, tool);
     assert.equal(result.stdout, '');
   }
+});
+
+test('a command failure after warmup cannot become a timing', (t) => {
+  const { run, cwd } = fixture(t);
+  fs.writeFileSync(
+    path.join(cwd, 'turbo'),
+    `#!/bin/sh
+if [ -e warm ]; then exit 7; fi
+if [ -e started ]; then : > warm; fi
+: > started
+`,
+    { mode: 0o755 }
+  );
+  const result = run('benchmark-single-tool', {}, [
+    'turbo',
+    '--output',
+    'json',
+  ]);
+  assert.notEqual(result.status, 0);
+  assert.ok(result.stderr.includes('turbo failed (7)'));
+  assert.equal(result.stdout, '');
 });
